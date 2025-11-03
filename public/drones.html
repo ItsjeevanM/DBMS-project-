@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Drone — DroneFood Admin</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root{ --card-border:#eef2f7; --shadow:0 10px 28px rgba(15,23,42,.07); --text:#1f2937; --muted:#6b7280; --brand:#0d6efd; }
+    body { background:#f4f7fb; font-family:'Inter', system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif; color:var(--text); }
+    .card { border-radius: 14px; border:1px solid var(--card-border); box-shadow:0 4px 16px rgba(15,23,42,.06); }
+    .small-muted { font-size:.9rem; color:var(--muted); }
+    .table-wrapper { max-height: 36vh; overflow:auto; }
+    .table thead th{ position:sticky; top:0; background:#fff; z-index:1; }
+    .table tbody tr:hover{ background:#f8fbff; }
+    .page-title{ font-weight:700; }
+    .btn-primary{ box-shadow:0 6px 16px rgba(13,110,253,.25); }
+    .btn-outline-secondary{ border-color:#d0d7e2; }
+    .section-title{ font-weight:600; letter-spacing:.2px; }
+    .status-Available { color: #198754; font-weight:600; }
+    .status-In\ Use { color:#fd7e14; font-weight:600; }
+    .status-Assigned { color:#0d6efd; font-weight:600; }
+    .status-Completed { color:#6c757d; font-weight:600; }
+    .assign-group .form-select{ border-top-left-radius:10px;border-bottom-left-radius:10px; }
+    .assign-group .btn{ border-top-right-radius:10px;border-bottom-right-radius:10px; }
+  </style>
+</head>
+<body>
+  <div class="container py-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <div>
+        <h3 class="mb-0 page-title"><i class="fa-solid fa-helicopter"></i> Drone Fleet</h3>
+        <div class="small-muted">Add, manage and assign drones to active orders</div>
+      </div>
+      <div class="d-flex gap-2">
+        <button class="btn btn-outline-secondary" onclick="location.href='dashboard.html'"><i class="fa-solid fa-arrow-left"></i> Back</button>
+        <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#createDroneModal"><i class="fa-solid fa-plus"></i> Add Drone</button>
+      </div>
+    </div>
+
+    <div class="row g-3">
+      <div class="col-lg-5">
+        <div class="card p-3">
+          <h6 class="section-title">Drones</h6>
+          <div class="table-wrapper mt-2">
+            <table class="table table-sm table-hover mb-0">
+              <thead class="table-light">
+                <tr><th>ID</th><th>Model</th><th>Range (km)</th><th>Cap (kg)</th><th>Status</th><th></th></tr>
+              </thead>
+              <tbody id="dronesTable"></tbody>
+            </table>
+          </div>
+
+          <div class="mt-3">
+            <h6 class="mb-1 section-title">Assign Drone to Order</h6>
+            <div class="input-group assign-group">
+              <select id="orderSelect" class="form-select" title="Choose an order"></select>
+              <button class="btn btn-outline-primary" onclick="openAssignSelector()" title="Select drone and assign"><i class="fa-solid fa-paper-plane"></i> Assign</button>
+            </div>
+            <div id="assignMsg" class="text-danger mt-2 small-muted"></div>
+          </div>
+        </div>
+
+        <div class="card p-3 mt-3">
+          <h6 class="section-title">Recent Orders</h6>
+          <div class="table-wrapper mt-2">
+            <table class="table table-sm mb-0">
+              <thead class="table-light"><tr><th>ID</th><th>Customer</th><th>Total</th><th>Status</th></tr></thead>
+              <tbody id="ordersTable"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-lg-7">
+        <div class="card p-3 mb-3">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <h6 class="mb-0 section-title">Active Deliveries</h6>
+            <div class="small-muted">Auto refresh every 10s</div>
+          </div>
+          <div class="table-wrapper">
+            <table class="table table-sm mb-0">
+              <thead class="table-light"><tr><th>ID</th><th>Order</th><th>Drone</th><th>Status</th><th>Start</th><th>End</th></tr></thead>
+              <tbody id="deliveriesTable"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Create Drone Modal -->
+  <div class="modal fade" id="createDroneModal" tabindex="-1">
+    <div class="modal-dialog">
+      <form id="createDroneForm" class="modal-content">
+        <div class="modal-header"><h5 class="modal-title">Create Drone</h5><button class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body">
+          <div class="mb-2"><label class="form-label">Model</label><input name="Model" class="form-control" required></div>
+          <div class="mb-2"><label class="form-label">Capacity (kg)</label><input name="Capacity" type="number" step="0.1" class="form-control" required></div>
+          <div class="mb-2"><label class="form-label">Max Range (km)</label><input name="MaxRange" type="number" step="0.1" class="form-control" required></div>
+          <div class="mb-2"><label class="form-label">Max Height (m) - optional</label><input name="MaxHeight" type="number" step="0.1" class="form-control"></div>
+          <div id="createDroneMsg" class="mt-2 small-muted text-danger"></div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-secondary" data-bs-dismiss="modal" type="button">Cancel</button>
+          <button class="btn btn-primary" type="submit">Create</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Assign selector modal -->
+  <div class="modal fade" id="assignModal" tabindex="-1">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header"><h5 class="modal-title">Assign Drone</h5><button class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body">
+          <div class="mb-2"><label class="form-label">Select Drone</label>
+            <select id="assignDroneSelect" class="form-select"></select>
+          </div>
+          <div id="assignModalMsg" class="text-danger small-muted"></div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-secondary" data-bs-dismiss="modal" type="button">Cancel</button>
+          <button class="btn btn-primary" id="assignConfirmBtn">Assign</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+  <script>
+    // Use fixed backend base so fetch works even when file opened directly
+    const BASE = 'http://localhost:5000';
+    const API = {
+      drones: BASE + '/api/drones',
+      orders: BASE + '/api/orders',
+      deliveries: BASE + '/api/deliveries',
+      assign: BASE + '/api/assignDrone'
+    };
+
+    let drones = [], orders = [], deliveries = [], refreshTimer = null;
+
+    // Ensure browser Back button goes to dashboard.html
+    // Push a history entry so popstate fires when user clicks Back
+    history.pushState(null, '', location.href);
+    window.addEventListener('popstate', () => {
+      // navigate to dashboard when user clicks browser Back
+      window.location.href = 'dashboard.html';
+    });
+
+    async function fetchAll(){
+      try {
+        const [dRes,oRes,delRes] = await Promise.all([
+          fetch(API.drones).then(r=>r.json()).catch(()=>[]),
+          fetch(API.orders).then(r=>r.json()).catch(()=>[]),
+          fetch(API.deliveries).then(r=>r.json()).catch(()=>[])
+        ]);
+        drones = Array.isArray(dRes) ? dRes : [];
+        orders = Array.isArray(oRes) ? oRes : [];
+        deliveries = Array.isArray(delRes) ? delRes : [];
+        renderDrones();
+        renderOrders();
+        renderDeliveries();
+      } catch(err){
+        console.error('Fetch error', err);
+      }
+    }
+
+    function renderDrones(){
+      const tbody = document.getElementById('dronesTable');
+      tbody.innerHTML = drones.map(d => `
+        <tr>
+          <td>${d.DroneID}</td>
+          <td>${escapeHtml(d.Model||'—')}</td>
+          <td>${d.MaxRange ?? '—'}</td>
+          <td>${d.Capacity ?? '—'}</td>
+          <td class="status-${String(d.Status).replace(/\s/g,'\\ ')}">${escapeHtml(d.Status||'—')}</td>
+          <td><button class="btn btn-sm btn-outline-primary" onclick="openAssignModalForDrone(${d.DroneID})">Assign</button></td>
+        </tr>`).join('');
+    }
+
+    function renderOrders(){
+      const sel = document.getElementById('orderSelect');
+      const tbody = document.getElementById('ordersTable');
+      const openOrders = orders.filter(o => o.Status && o.Status.toLowerCase() !== 'completed');
+      sel.innerHTML = '<option value="">Select order...</option>' + openOrders.map(o=>`<option value="${o.OrderID}">#${o.OrderID} — ${escapeHtml(o.Customer||'—')} — ₹${(o.TotalAmount||0).toFixed(2)}</option>`).join('');
+      tbody.innerHTML = orders.slice(0,30).map(o=>`<tr><td>#${o.OrderID}</td><td>${escapeHtml(o.Customer||'—')}</td><td>₹${(o.TotalAmount||0).toFixed(2)}</td><td>${escapeHtml(o.Status||'—')}</td></tr>`).join('');
+    }
+
+    function renderDeliveries(){
+      const tbody = document.getElementById('deliveriesTable');
+      tbody.innerHTML = deliveries.map(d => `
+        <tr>
+          <td>${d.DeliveryID}</td>
+          <td>${d.OrderID ?? '—'}</td>
+          <td>${d.DroneID ?? '—'}</td>
+          <td>${escapeHtml(d.Status||'—')}</td>
+          <td>${d.StartTime ? new Date(d.StartTime).toLocaleString() : '—'}</td>
+          <td>${d.EndTime ? new Date(d.EndTime).toLocaleString() : '—'}</td>
+        </tr>`).join('');
+    }
+
+    // create drone
+    document.getElementById('createDroneForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const msgEl = document.getElementById('createDroneMsg');
+      msgEl.textContent = '';
+      const data = Object.fromEntries(new FormData(e.target));
+      try {
+        const payload = {
+          Model: data.Model,
+          Capacity: Number(data.Capacity),
+          MaxRange: Number(data.MaxRange),
+          MaxHeight: data.MaxHeight ? Number(data.MaxHeight) : null,
+          Status: 'Available'
+        };
+        const res = await fetch(API.drones, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+        const json = await res.json();
+        if (res.ok) {
+          // close modal and refresh list — newly created drone will appear in dashboard
+          bootstrap.Modal.getInstance(document.getElementById('createDroneModal')).hide();
+          e.target.reset();
+          await fetchAll();
+        } else {
+          msgEl.textContent = json.message || 'Could not create drone';
+        }
+      } catch(err){
+        console.error(err);
+        msgEl.textContent = 'Network error — ensure server is running at http://localhost:5000';
+      }
+    });
+
+    // assign flow
+    function openAssignSelector(){
+      const orderID = document.getElementById('orderSelect').value;
+      if (!orderID) { document.getElementById('assignMsg').textContent = 'Choose an order first.'; return; }
+      document.getElementById('assignMsg').textContent = '';
+      const available = drones.filter(d => (d.Status||'').toLowerCase() === 'available');
+      const sel = document.getElementById('assignDroneSelect');
+      sel.innerHTML = available.length ? available.map(d=>`<option value="${d.DroneID}">#${d.DroneID} — ${escapeHtml(d.Model)}</option>`).join('') : '<option value="">No available drones</option>';
+      document.getElementById('assignModalMsg').textContent = available.length ? '' : 'No drones available to assign.';
+      const modal = new bootstrap.Modal(document.getElementById('assignModal'));
+      modal.show();
+      document.getElementById('assignConfirmBtn').onclick = () => confirmAssign(orderID);
+    }
+
+    function openAssignModalForDrone(droneID){
+      const selOrder = document.getElementById('orderSelect');
+      if (!selOrder.value) {
+        document.getElementById('assignMsg').textContent = 'Select an order from the dropdown first.';
+        return;
+      }
+      const orderID = selOrder.value;
+      document.getElementById('assignDroneSelect').innerHTML = `<option value="${droneID}">#${droneID}</option>`;
+      document.getElementById('assignModalMsg').textContent = '';
+      const modal = new bootstrap.Modal(document.getElementById('assignModal'));
+      modal.show();
+      document.getElementById('assignConfirmBtn').onclick = () => confirmAssign(orderID);
+    }
+
+    async function confirmAssign(orderID){
+      const droneID = document.getElementById('assignDroneSelect').value;
+      if (!droneID) { document.getElementById('assignModalMsg').textContent = 'Choose a drone.'; return; }
+      try {
+        const res = await fetch(API.assign, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ orderID: Number(orderID), droneID: Number(droneID) })});
+        const data = await res.json();
+        if (res.ok || data.success) {
+          bootstrap.Modal.getInstance(document.getElementById('assignModal')).hide();
+          await fetchAll();
+        } else {
+          document.getElementById('assignModalMsg').textContent = data.message || 'Assign failed';
+        }
+      } catch(err){
+        console.error(err);
+        document.getElementById('assignModalMsg').textContent = 'Network error — ensure server is running at http://localhost:5000';
+      }
+    }
+
+    function escapeHtml(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+    function startAutoRefresh(){
+      if (refreshTimer) clearInterval(refreshTimer);
+      refreshTimer = setInterval(fetchAll, 10000);
+    }
+
+    // init
+    fetchAll();
+    startAutoRefresh();
+  </script>
+</body>
+</html>

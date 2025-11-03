@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Drone Food Delivery - Customer Portal</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root{ --bg:#f4f7fb; --text:#1f2937; --muted:#6b7280; --card:#ffffff; --card-border:#eef2f7; --brand:#0d6efd; --shadow:0 10px 28px rgba(15,23,42,.07); }
+    body{ background: radial-gradient(1000px 700px at 110% -10%, rgba(13,110,253,.07), transparent 60%), var(--bg); color:var(--text); font-family:'Inter', system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif; }
+    .restaurant-card { cursor: pointer; transition: transform .12s, box-shadow .12s; display:flex; gap:12px; align-items:center; border:1px solid var(--card-border); border-radius:14px; }
+    .restaurant-card:hover { transform: translateY(-4px); box-shadow: var(--shadow); }
+    .fastest { border: 2px solid #0d6efd; }
+    .eta-badge { font-weight:600; }
+    .menu-grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
+    @media (min-width: 768px) { .menu-grid { grid-template-columns: 1fr; } }
+    .menu-item { display:flex; justify-content:space-between; gap:14px; align-items:center; background: var(--card); border: 1px solid var(--card-border); border-radius: 12px; padding: 12px; }
+    .order-summary { max-height:320px; overflow:auto; }
+    .menu-section {
+      background: var(--card);
+      border-radius: 14px;
+      padding: 20px;
+      border:1px solid var(--card-border);
+      box-shadow: 0 4px 16px rgba(15,23,42,0.06);
+    }
+    .menu-item {
+      border-bottom: 1px solid #eee;
+      padding: 12px;
+      margin-bottom: 8px;
+    }
+    .menu-item:last-child {
+      border-bottom: none;
+    }
+    .item-image {
+      width: 120px;
+      height: 90px;
+      object-fit: cover;
+      border-radius: 8px;
+    }
+    .quantity-control {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .quantity-btn {
+      width: 28px;
+      height: 28px;
+      padding: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .restaurant-image {
+      width:72px;
+      height:72px;
+      object-fit:cover;
+      border-radius:8px;
+      flex-shrink:0;
+    }
+    .page-title{ font-weight:700; }
+    .search-input{ border-radius:10px; }
+    .card { border:1px solid var(--card-border); border-radius:14px; box-shadow: 0 4px 16px rgba(15,23,42,.06); }
+  </style>
+</head>
+<body>
+
+  <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+    <div class="container-fluid">
+      <a class="navbar-brand fw-bold" href="#">Drone Food</a>
+      <div class="d-flex ms-auto">
+        <a href="orders.html" class="btn btn-outline-light">
+          <i class="fas fa-receipt me-1"></i>My Orders
+        </a>
+        <a href="admin.html" class="btn btn-outline-light ms-2">Admin Login</a>
+        <a href="dashboard.html" class="btn btn-outline-light ms-2">Admin Dashboard</a>
+      </div>
+    </div>
+  </nav>
+
+  <div class="container mt-4">
+    <div id="placeMessage" class="mb-3"></div>
+    <div class="row g-3">
+      <div class="col-md-4">
+        <label class="form-label">Select Customer</label>
+        <select id="customerID" class="form-select mb-3" onchange="onCustomerChange()"></select>
+
+        <div class="mb-2 d-flex justify-content-between align-items-center">
+          <h5 class="mb-0 page-title">Restaurants</h5>
+          <small id="fastestInfo" class="text-muted small">Fastest ETA: —</small>
+        </div>
+
+        <div class="input-group mb-3">
+          <span class="input-group-text bg-white"><i class="fa-solid fa-magnifying-glass"></i></span>
+          <input id="searchInput" class="form-control search-input" placeholder="Search by name or city" oninput="renderRestaurants()" />
+        </div>
+        <div class="d-flex align-items-center mb-3">
+          <div class="form-check form-switch me-2">
+            <input class="form-check-input" type="checkbox" id="sortByEta" onchange="renderRestaurants()">
+            <label class="form-check-label" for="sortByEta">Sort by ETA</label>
+          </div>
+        </div>
+
+        <div id="restaurantsList" class="d-grid gap-2"></div>
+      </div>
+
+      <div class="col-md-5">
+        <div class="card p-3 mb-3">
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <h5 id="menuTitle" class="mb-0">Menu</h5>
+            <div id="selectedETA" class="text-muted small">ETA: —</div>
+          </div>
+
+          <div id="menuItems" class="menu-section">
+            <!-- Menu items will be loaded here -->
+            <div class="text-muted">Select a restaurant to view its menu.</div>
+          </div>
+        </div>
+
+        <div class="card p-3">
+          <h6 class="mb-2">Place Order</h6>
+          <div class="mb-2">
+            <label class="form-label small">Delivery note (optional)</label>
+            <input id="deliveryNote" class="form-control form-control-sm" placeholder="Leave at reception">
+          </div>
+          <div class="d-flex gap-2">
+            <button class="btn btn-success" onclick="placeOrder()"><i class="fa-solid fa-bag-shopping me-1"></i>Place Order</button>
+            <button class="btn btn-outline-secondary" onclick="clearCart()"><i class="fa-solid fa-trash me-1"></i>Clear Cart</button>
+          </div>
+        </div>
+      </div>
+      
+  <script>
+    const BASE = 'http://localhost:5000';
+    const API = {
+      restaurants: BASE + '/restaurants',
+      customers: BASE + '/customers',
+      menuApi: BASE + '/api/menuItems', // server already exposes /api/menuItems/:restaurantId
+      legacyMenu: BASE + '/menu'        // fallback if needed
+    };
+
+    let restaurants = [], customers = [], menu = [], selectedCustomer = null, selectedRestaurant = null, order = {};
+
+    async function loadCustomers() {
+      try {
+        const res = await fetch(API.customers);
+        customers = await res.json();
+        const sel = document.getElementById('customerID');
+        sel.innerHTML = customers.map(c => `<option value="${c.CustomerID}">${c.Name || ('Customer ' + c.CustomerID)} — ${c.Address || ''}</option>`).join('');
+        if (customers.length) {
+          sel.value = customers[0].CustomerID;
+          onCustomerChange();
+        }
+      } catch (err) {
+        console.error('Could not load customers', err);
+      }
+    }
+
+    async function loadRestaurants() {
+      try {
+        const res = await fetch(API.restaurants);
+        restaurants = await res.json();
+        renderRestaurants();
+      } catch (err) {
+        console.error('Could not load restaurants', err);
+      }
+    }
+
+    function getCityFromText(text) {
+      if (!text) return '';
+      const known = ['Bangalore','Hyderabad','Mumbai','Delhi','Chennai','Kolkata'];
+      for (const k of known) if (text.toLowerCase().includes(k.toLowerCase())) return k;
+      const parts = text.split(/[,/-]/).map(s=>s.trim()).filter(Boolean);
+      return parts.length ? parts[parts.length-1].split(' ').pop() : '';
+    }
+
+    function estimateMinutes(restaurant, customer) {
+      const rCity = getCityFromText(restaurant.Location || '');
+      const cCity = getCityFromText(customer?.Address || '');
+      const sameCity = rCity && cCity && rCity.toLowerCase() === cCity.toLowerCase();
+      if (sameCity) return 20 + (restaurant.RestaurantID * 7 % 16);
+      return 60 + (restaurant.RestaurantID * 13 % 61);
+    }
+
+    function restaurantImageUrl(r) {
+      // prefer DB image field if present, otherwise fallback to a file by id
+      if (r.Image && r.Image.trim()) return r.Image;
+      return `images/restaurant-${r.RestaurantID}.jpg`;
+    }
+
+    function renderRestaurants() {
+      const list = document.getElementById('restaurantsList');
+      const cust = selectedCustomer || customers[0] || {};
+      const query = (document.getElementById('searchInput')?.value || '').toLowerCase();
+      let withEta = restaurants.map(r => ({ ...r, eta: estimateMinutes(r, cust) }));
+      if (query) {
+        withEta = withEta.filter(r => String(r.Name||'').toLowerCase().includes(query) || String(r.Location||'').toLowerCase().includes(query));
+      }
+      if (document.getElementById('sortByEta')?.checked) {
+        withEta.sort((a,b)=>a.eta-b.eta);
+      }
+      let fastest = Infinity, fastestId = null;
+      withEta.forEach(r => { if (r.eta < fastest) { fastest = r.eta; fastestId = r.RestaurantID; } });
+
+      document.getElementById('fastestInfo').textContent = fastestId ? `Fastest ETA: ${fastest} min (from ${restaurants.find(x=>x.RestaurantID===fastestId).Name || 'restaurant'})` : 'Fastest ETA: —';
+
+      list.innerHTML = withEta.map(r => `
+        <div class="card p-2 restaurant-card ${r.RestaurantID===fastestId ? 'fastest' : ''}">
+          <img src="${restaurantImageUrl(r)}" class="restaurant-image" onerror="this.onerror=null;this.src='images/restaurant-2.jpg'">
+          <div class="flex-grow-1">
+            <strong>${r.Name || 'Restaurant ' + r.RestaurantID}</strong>
+            <div class="small text-muted">${r.Location || ''}</div>
+            <div class="small text-muted">ETA: ${r.eta} min</div>
+          </div>
+          <div class="d-flex flex-column align-items-end">
+            <button class="btn btn-sm btn-outline-primary mb-1" onclick="selectRestaurant(${r.RestaurantID})">View Menu</button>
+            <button class="btn btn-sm btn-outline-secondary" onclick="selectRestaurantAndOpen(${r.RestaurantID})">Open</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // helper: called when clicking either button — prevents event bubbling issues
+    async function selectRestaurantAndOpen(id) {
+      // navigate to orders page with restaurantId in query string
+      window.location.href = `orders.html?restaurantId=${encodeURIComponent(id)}`;
+    }
+
+    async function selectRestaurant(id) {
+      try {
+        selectedRestaurant = restaurants.find(r => Number(r.RestaurantID) === Number(id)) || { RestaurantID: id, Name: 'Restaurant' };
+        document.getElementById('menuTitle').textContent = selectedRestaurant?.Name || 'Menu';
+
+        // Try API that returns menu items for this restaurant
+        let menuData = [];
+        try {
+          const res = await fetch(`${API.menuApi}/${id}`);
+          if (res.ok) menuData = await res.json();
+          else {
+            // fallback to legacy endpoint
+            const res2 = await fetch(`${API.legacyMenu}/${id}`);
+            if (res2.ok) menuData = await res2.json();
+          }
+        } catch (e) {
+          console.error('Menu fetch error:', e);
+        }
+
+        menu = Array.isArray(menuData) ? menuData : [];
+        renderMenu();
+        updateSelectedETA();
+        resetOrder();
+      } catch (err) {
+        console.error('Error selecting restaurant:', err);
+        alert('Could not load menu. Please try again.');
+      }
+    }
+
+    function renderMenu() {
+      const el = document.getElementById('menuItems');
+      if (!menu || menu.length === 0) {
+        el.innerHTML = `<div class="text-muted">No menu items available for this restaurant.</div>`;
+        return;
+      }
+      el.innerHTML = `<div class="menu-grid">${menu.map(item => `
+        <div class="menu-item" data-id="${item.ItemID}">
+          <div style="display:flex;gap:12px;align-items:center;">
+            <img src="images/food-${item.ItemID}.jpg" class="item-image me-2" onerror="this.onerror=null;this.src='images/restaurant-2.jpg'">
+            <div style="min-width:220px">
+              <h6 class="mb-1">${item.Name}</h6>
+              <p class="text-muted small mb-1">${item.Description || ''}</p>
+              <div class="fw-bold">₹${(Number(item.Price)||0).toFixed(2)}</div>
+            </div>
+          </div>
+          <div class="quantity-control">
+            <button class="btn btn-outline-secondary btn-sm quantity-btn" onclick="changeQuantity(${item.ItemID}, -1)">−</button>
+            <input type="number" class="form-control form-control-sm text-center" style="width: 60px" value="${order[item.ItemID] || 0}" min="0" data-id="${item.ItemID}" onchange="updateQuantity(${item.ItemID}, this.value)">
+            <button class="btn btn-outline-secondary btn-sm quantity-btn" onclick="changeQuantity(${item.ItemID}, 1)">+</button>
+            <button class="btn btn-primary btn-sm ms-2" onclick="addToCart(${item.ItemID})"><i class=\"fa-solid fa-plus\"></i> Add</button>
+          </div>
+        </div>`).join('')}</div>`;
+      renderOrderSummary();
+    }
+
+    function changeQuantity(itemId, delta) {
+      const input = document.querySelector(`input[data-id="${itemId}"]`);
+      if (!input) return;
+      const newValue = Math.max(0, parseInt(input.value || 0) + delta);
+      input.value = newValue;
+      updateQuantity(itemId, newValue);
+    }
+
+    function updateQuantity(itemId, quantity) {
+      const qty = parseInt(quantity) || 0;
+      if (qty <= 0) delete order[itemId];
+      else order[itemId] = qty;
+      saveCart();
+      renderOrderSummary();
+      // reflect input values if needed
+      const inp = document.querySelector(`input[data-id="${itemId}"]`);
+      if (inp) inp.value = qty;
+    }
+
+    function addToCart(itemId){
+      const cur = Number(order[itemId]||0);
+      updateQuantity(itemId, cur+1);
+    }
+
+    function renderOrderSummary() {
+      const sumEl = document.getElementById('orderSummary');
+      const rows = [];
+      let total = 0;
+      for (const idStr of Object.keys(order)) {
+        const id = Number(idStr);
+        const it = menu.find(m=>Number(m.ItemID)===id) || {};
+        const qty = order[idStr];
+        const line = (Number(it.Price) || 0) * qty;
+        rows.push(`<div class="d-flex justify-content-between"><div>${it.Name || 'Item'} x ${qty}</div><div>₹${line.toFixed(2)}</div></div>`);
+        total += line;
+      }
+      sumEl.innerHTML = rows.length ? rows.join('') : '<div class="text-muted">No items selected.</div>';
+      document.getElementById('orderTotal').textContent = total.toFixed(2);
+    }
+
+    function resetOrder() {
+      order = {};
+      document.getElementById('orderSummary').innerHTML = '<div class="text-muted">No items selected.</div>';
+      document.getElementById('orderTotal').textContent = '0.00';
+      saveCart();
+    }
+
+    function clearCart(){ resetOrder(); renderMenu(); }
+
+    function updateSelectedETA() {
+      if (!selectedRestaurant) { document.getElementById('selectedETA').textContent = 'ETA: —'; return; }
+      const eta = estimateMinutes(selectedRestaurant, selectedCustomer || customers[0] || {});
+      document.getElementById('selectedETA').textContent = `ETA: ${eta} min`;
+    }
+
+    function onCustomerChange() {
+      const sel = document.getElementById('customerID');
+      selectedCustomer = customers.find(c => String(c.CustomerID) === String(sel.value));
+      renderRestaurants();
+      updateSelectedETA();
+    }
+
+    async function placeOrder() {
+      if (!selectedRestaurant) { alert('Choose a restaurant first'); return; }
+      const items = Object.entries(order).map(([itemID, qty]) => ({ itemID: Number(itemID), quantity: Number(qty) }));
+      if (!items.length) { alert('Select at least one item'); return; }
+      const payload = {
+        customerID: Number(selectedCustomer?.CustomerID ?? document.getElementById('customerID').value),
+        restaurantID: Number(selectedRestaurant.RestaurantID),
+        items
+      };
+      try {
+        console.log('Placing order payload:', payload);
+        const res = await fetch(`${BASE}/placeOrder`, {
+          method: 'POST',
+          headers: {'Content-Type':'application/json'},
+          body: JSON.stringify(payload)
+        });
+        let json;
+        try { json = await res.json(); } catch (_) { json = null; }
+        if (res.ok) {
+          const placedId = json.orderID || json.orderId || json.orderId;
+          resetOrder();
+          const msg = document.getElementById('placeMessage');
+          msg.innerHTML = `
+            <div class="alert alert-success alert-dismissible fade show" role="alert">
+              <i class="fas fa-check-circle me-2"></i>
+              <strong>Thank you!</strong> Your order has been successful.
+              ${placedId ? ` Order #${placedId}.` : ''}
+              <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            </div>`;
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        } else {
+          const text = json?.message || (await res.text().catch(()=>'')) || 'Could not place order';
+          alert(text);
+        }
+      } catch (err) {
+        console.error(err);
+        alert('Network error — ensure the server is running at http://localhost:5000');
+      }
+    }
+
+    // persistence
+    const CART_KEY = 'dronefood_cart';
+    function saveCart(){ try{ localStorage.setItem(CART_KEY, JSON.stringify({ r:selectedRestaurant?.RestaurantID||null, items:order })); }catch(e){} }
+    function loadCart(){ try{ const d = JSON.parse(localStorage.getItem(CART_KEY)||'{}'); if (d && d.items) order = d.items; }catch(e){} }
+
+    // init
+    loadCustomers();
+    loadRestaurants();
+    loadCart();
+  </script>
+
+</body>
+</html>
