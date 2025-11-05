@@ -71,9 +71,7 @@
       <div class="d-flex ms-auto">
         <a href="orders.html" class="btn btn-outline-light">
           <i class="fas fa-receipt me-1"></i>My Orders
-        </a>
-        <a href="admin.html" class="btn btn-outline-light ms-2">Admin Login</a>
-        <a href="dashboard.html" class="btn btn-outline-light ms-2">Admin Dashboard</a>
+        </a>        
       </div>
     </div>
   </nav>
@@ -118,7 +116,14 @@
         </div>
 
         <div class="card p-3">
-          <h6 class="mb-2">Place Order</h6>
+          <h6 class="mb-2">Order Summary</h6>
+          <div id="orderSummary" class="order-summary mb-3">
+            <div class="text-muted">No items selected.</div>
+          </div>
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <strong>Total:</strong>
+            <strong id="orderTotal">0.00</strong>
+          </div>
           <div class="mb-2">
             <label class="form-label small">Delivery note (optional)</label>
             <input id="deliveryNote" class="form-control form-control-sm" placeholder="Leave at reception">
@@ -303,10 +308,56 @@
     function addToCart(itemId){
       const cur = Number(order[itemId]||0);
       updateQuantity(itemId, cur+1);
+      
+      // Show toast notification with enhanced features
+      const toastHtml = `
+        <div class="toast align-items-center text-bg-success border-0" role="alert" aria-live="assertive" aria-atomic="true">
+          <div class="d-flex">
+            <div class="toast-body">
+              <i class="fas fa-check-circle me-2"></i>Item added to cart!
+              <div class="mt-2 pt-2 border-top">
+                <button type="button" class="btn btn-light btn-sm" onclick="window.location.href='orders.html'">View Cart</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="toast">Continue</button>
+              </div>
+            </div>
+            <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
+          </div>
+        </div>
+      `;
+      
+      // Create toast container if it doesn't exist
+      let toastContainer = document.getElementById('toastContainer');
+      if (!toastContainer) {
+        toastContainer = document.createElement('div');
+        toastContainer.id = 'toastContainer';
+        toastContainer.className = 'toast-container position-fixed bottom-0 end-0 p-3';
+        toastContainer.style.zIndex = '1055';
+        document.body.appendChild(toastContainer);
+      }
+      
+      // Add toast and show it
+      toastContainer.insertAdjacentHTML('beforeend', toastHtml);
+      const toast = new bootstrap.Toast(toastContainer.lastElementChild, { delay: 5000 });
+      toast.show();
+      
+      // Auto-open cart when first item is added
+      if (Object.keys(order).length === 1) {
+        setTimeout(() => {
+          const cartOffcanvas = bootstrap.Offcanvas.getInstance(document.getElementById('cartOffcanvas'));
+          if (cartOffcanvas) cartOffcanvas.show();
+        }, 500);
+      }
+      
+      // Clean up toast after it's hidden
+      toastContainer.lastElementChild.addEventListener('hidden.bs.toast', function() {
+        this.remove();
+      });
     }
 
     function renderOrderSummary() {
       const sumEl = document.getElementById('orderSummary');
+      const totalEl = document.getElementById('orderTotal');
+      if (!sumEl || !totalEl) return; // Safety check
       const rows = [];
       let total = 0;
       for (const idStr of Object.keys(order)) {
@@ -318,13 +369,15 @@
         total += line;
       }
       sumEl.innerHTML = rows.length ? rows.join('') : '<div class="text-muted">No items selected.</div>';
-      document.getElementById('orderTotal').textContent = total.toFixed(2);
+      totalEl.textContent = total.toFixed(2);
     }
 
     function resetOrder() {
       order = {};
-      document.getElementById('orderSummary').innerHTML = '<div class="text-muted">No items selected.</div>';
-      document.getElementById('orderTotal').textContent = '0.00';
+      const sumEl = document.getElementById('orderSummary');
+      const totalEl = document.getElementById('orderTotal');
+      if (sumEl) sumEl.innerHTML = '<div class="text-muted">No items selected.</div>';
+      if (totalEl) totalEl.textContent = '0.00';
       saveCart();
     }
 
@@ -345,13 +398,26 @@
 
     async function placeOrder() {
       if (!selectedRestaurant) { alert('Choose a restaurant first'); return; }
+      
+      // Check if delivery location is selected
+      const locationSelect = document.getElementById('deliveryLocation');
+      if (!locationSelect || !locationSelect.value) {
+        alert('Please select a delivery location');
+        return;
+      }
+      
       const items = Object.entries(order).map(([itemID, qty]) => ({ itemID: Number(itemID), quantity: Number(qty) }));
       if (!items.length) { alert('Select at least one item'); return; }
+      
       const payload = {
         customerID: Number(selectedCustomer?.CustomerID ?? document.getElementById('customerID').value),
         restaurantID: Number(selectedRestaurant.RestaurantID),
-        items
+        items,
+        locationID: Number(locationSelect.value),
+        deliveryNote: document.getElementById('deliveryNote')?.value || '',
+        eta: document.getElementById('eta')?.textContent || ''
       };
+      
       try {
         console.log('Placing order payload:', payload);
         const res = await fetch(`${BASE}/placeOrder`, {
@@ -362,17 +428,15 @@
         let json;
         try { json = await res.json(); } catch (_) { json = null; }
         if (res.ok) {
-          const placedId = json.orderID || json.orderId || json.orderId;
-          resetOrder();
-          const msg = document.getElementById('placeMessage');
-          msg.innerHTML = `
-            <div class="alert alert-success alert-dismissible fade show" role="alert">
-              <i class="fas fa-check-circle me-2"></i>
-              <strong>Thank you!</strong> Your order has been successful.
-              ${placedId ? ` Order #${placedId}.` : ''}
-              <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-            </div>`;
-          window.scrollTo({ top: 0, behavior: 'smooth' });
+          const placedId = json.orderID || json.orderId;
+          if (placedId) {
+            // Clear cart after successful order
+            resetOrder();
+            // Redirect to orders page to show the new order
+            window.location.href = `orders.html?orderId=${placedId}`;
+          } else {
+            alert('Order placed but order ID not received. Please check your orders.');
+          }
         } else {
           const text = json?.message || (await res.text().catch(()=>'')) || 'Could not place order';
           alert(text);

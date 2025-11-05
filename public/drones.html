@@ -35,8 +35,45 @@
         <div class="small-muted">Add, manage and assign drones to active orders</div>
       </div>
       <div class="d-flex gap-2">
+        <button class="btn btn-outline-secondary" onclick="fetchAll()" title="Refresh Data"><i class="fas fa-sync-alt"></i> Refresh</button>
         <button class="btn btn-outline-secondary" onclick="location.href='dashboard.html'"><i class="fa-solid fa-arrow-left"></i> Back</button>
         <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#createDroneModal"><i class="fa-solid fa-plus"></i> Add Drone</button>
+      </div>
+    </div>
+
+    <!-- Summary Cards -->
+    <div class="row mb-4">
+      <div class="col-md-3">
+        <div class="card bg-primary text-white">
+          <div class="card-body">
+            <h5 class="card-title">Total Drones</h5>
+            <h3 id="totalDrones">0</h3>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="card bg-success text-white">
+          <div class="card-body">
+            <h5 class="card-title">Available</h5>
+            <h3 id="availableDrones">0</h3>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="card bg-warning text-dark">
+          <div class="card-body">
+            <h5 class="card-title">In Transit</h5>
+            <h3 id="inTransitDrones">0</h3>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="card bg-info text-white">
+          <div class="card-body">
+            <h5 class="card-title">Pending Orders</h5>
+            <h3 id="pendingOrders">0</h3>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -171,36 +208,151 @@
 
     function renderDrones(){
       const tbody = document.getElementById('dronesTable');
-      tbody.innerHTML = drones.map(d => `
-        <tr>
-          <td>${d.DroneID}</td>
-          <td>${escapeHtml(d.Model||'—')}</td>
-          <td>${d.MaxRange ?? '—'}</td>
-          <td>${d.Capacity ?? '—'}</td>
-          <td class="status-${String(d.Status).replace(/\s/g,'\\ ')}">${escapeHtml(d.Status||'—')}</td>
-          <td><button class="btn btn-sm btn-outline-primary" onclick="openAssignModalForDrone(${d.DroneID})">Assign</button></td>
-        </tr>`).join('');
+      if (!drones.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted">No drones available</td></tr>';
+        updateSummaryStats();
+        return;
+      }
+      
+      tbody.innerHTML = drones.map(d => {
+        const statusClass = getStatusClass(d.Status);
+        const isAvailable = d.Status && d.Status.toLowerCase() === 'available';
+        
+        return `
+          <tr>
+            <td><strong>#${d.DroneID}</strong></td>
+            <td>${escapeHtml(d.Model||'—')}</td>
+            <td>${d.MaxRange ?? '—'} km</td>
+            <td>${d.Capacity ?? '—'} kg</td>
+            <td><span class="badge ${statusClass}">${escapeHtml(d.Status||'—')}</span></td>
+            <td>
+              <button class="btn btn-sm ${isAvailable ? 'btn-primary' : 'btn-outline-secondary'}" 
+                      onclick="openAssignModalForDrone(${d.DroneID})" 
+                      ${!isAvailable ? 'disabled' : ''}>
+                ${isAvailable ? 'Assign' : 'Unavailable'}
+              </button>
+            </td>
+          </tr>`;
+      }).join('');
+      
+      updateSummaryStats();
+    }
+    
+    function updateSummaryStats() {
+      // Update drone statistics
+      const totalDrones = drones.length;
+      const availableDrones = drones.filter(d => d.Status && d.Status.toLowerCase() === 'available').length;
+      const inTransitDrones = drones.filter(d => {
+        const status = d.Status ? d.Status.toLowerCase() : '';
+        return status === 'in transit' || status === 'assigned' || status === 'delivering';
+      }).length;
+      
+      // Update order statistics
+      const pendingOrders = orders.filter(o => {
+        const status = o.Status ? o.Status.toLowerCase() : '';
+        return status === 'paid' || status === 'confirmed' || status === 'ready';
+      }).length;
+      
+      // Update UI
+      document.getElementById('totalDrones').textContent = totalDrones;
+      document.getElementById('availableDrones').textContent = availableDrones;
+      document.getElementById('inTransitDrones').textContent = inTransitDrones;
+      document.getElementById('pendingOrders').textContent = pendingOrders;
+    }
+    
+    function getStatusClass(status) {
+      if (!status) return 'bg-secondary';
+      switch(status.toLowerCase()) {
+        case 'available': return 'bg-success';
+        case 'assigned': return 'bg-warning text-dark';
+        case 'in transit': return 'bg-info';
+        case 'delivering': return 'bg-primary';
+        case 'returning': return 'bg-secondary';
+        case 'maintenance': return 'bg-danger';
+        default: return 'bg-secondary';
+      }
     }
 
     function renderOrders(){
       const sel = document.getElementById('orderSelect');
       const tbody = document.getElementById('ordersTable');
-      const openOrders = orders.filter(o => o.Status && o.Status.toLowerCase() !== 'completed');
-      sel.innerHTML = '<option value="">Select order...</option>' + openOrders.map(o=>`<option value="${o.OrderID}">#${o.OrderID} — ${escapeHtml(o.Customer||'—')} — ₹${(o.TotalAmount||0).toFixed(2)}</option>`).join('');
-      tbody.innerHTML = orders.slice(0,30).map(o=>`<tr><td>#${o.OrderID}</td><td>${escapeHtml(o.Customer||'—')}</td><td>₹${(o.TotalAmount||0).toFixed(2)}</td><td>${escapeHtml(o.Status||'—')}</td></tr>`).join('');
+      
+      // Filter for orders that need drone assignment
+      const openOrders = orders.filter(o => {
+        const status = o.Status ? o.Status.toLowerCase() : '';
+        return status === 'paid' || status === 'confirmed' || status === 'ready';
+      });
+      
+      // Update order dropdown
+      sel.innerHTML = '<option value="">Select order...</option>' + 
+        openOrders.map(o=>`<option value="${o.OrderID}">#${o.OrderID} — ${escapeHtml(o.Customer||'—')} — ₹${(o.TotalAmount||0).toFixed(2)} — ${escapeHtml(o.Status||'Pending')}</option>`).join('');
+      
+      // Update orders table with better formatting
+      const recentOrders = orders.slice(0, 30);
+      if (!recentOrders.length) {
+        tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted">No recent orders</td></tr>';
+        return;
+      }
+      
+      tbody.innerHTML = recentOrders.map(o => {
+        const statusClass = getOrderStatusClass(o.Status);
+        return `
+          <tr>
+            <td><strong>#${o.OrderID}</strong></td>
+            <td>${escapeHtml(o.Customer||'—')}</td>
+            <td>₹${(o.TotalAmount||0).toFixed(2)}</td>
+            <td><span class="badge ${statusClass}">${escapeHtml(o.Status||'—')}</span></td>
+          </tr>`;
+      }).join('');
+    }
+    
+    function getOrderStatusClass(status) {
+      if (!status) return 'bg-secondary';
+      switch(status.toLowerCase()) {
+        case 'paid': return 'bg-primary';
+        case 'confirmed': return 'bg-info';
+        case 'ready': return 'bg-warning text-dark';
+        case 'assigned': return 'bg-warning';
+        case 'in transit': return 'bg-primary';
+        case 'delivered': return 'bg-success';
+        case 'completed': return 'bg-success';
+        default: return 'bg-secondary';
+      }
     }
 
     function renderDeliveries(){
       const tbody = document.getElementById('deliveriesTable');
-      tbody.innerHTML = deliveries.map(d => `
-        <tr>
-          <td>${d.DeliveryID}</td>
-          <td>${d.OrderID ?? '—'}</td>
-          <td>${d.DroneID ?? '—'}</td>
-          <td>${escapeHtml(d.Status||'—')}</td>
-          <td>${d.StartTime ? new Date(d.StartTime).toLocaleString() : '—'}</td>
-          <td>${d.EndTime ? new Date(d.EndTime).toLocaleString() : '—'}</td>
-        </tr>`).join('');
+      
+      if (!deliveries.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted">No active deliveries</td></tr>';
+        return;
+      }
+      
+      tbody.innerHTML = deliveries.map(d => {
+        const statusClass = getDeliveryStatusClass(d.Status);
+        return `
+          <tr>
+            <td><strong>#${d.DeliveryID}</strong></td>
+            <td><a href="orders.html?orderId=${d.OrderID}" class="text-decoration-none">#${d.OrderID ?? '—'}</a></td>
+            <td><a href="?droneId=${d.DroneID}" class="text-decoration-none">#${d.DroneID ?? '—'}</a></td>
+            <td><span class="badge ${statusClass}">${escapeHtml(d.Status||'—')}</span></td>
+            <td>${d.StartTime ? new Date(d.StartTime).toLocaleString() : '—'}</td>
+            <td>${d.EndTime ? new Date(d.EndTime).toLocaleString() : '—'}</td>
+          </tr>`;
+      }).join('');
+    }
+    
+    function getDeliveryStatusClass(status) {
+      if (!status) return 'bg-secondary';
+      switch(status.toLowerCase()) {
+        case 'assigned': return 'bg-warning text-dark';
+        case 'in transit': return 'bg-info';
+        case 'delivered': return 'bg-success';
+        case 'completed': return 'bg-success';
+        case 'failed': return 'bg-danger';
+        case 'returning': return 'bg-secondary';
+        default: return 'bg-secondary';
+      }
     }
 
     // create drone
@@ -283,12 +435,14 @@
 
     function startAutoRefresh(){
       if (refreshTimer) clearInterval(refreshTimer);
-      refreshTimer = setInterval(fetchAll, 10000);
+      refreshTimer = setInterval(fetchAll, 30000);
     }
 
     // init
-    fetchAll();
-    startAutoRefresh();
+    document.addEventListener('DOMContentLoaded',()=>{
+      fetchAll();
+      startAutoRefresh();
+    });
   </script>
 </body>
 </html>
